@@ -1,0 +1,17 @@
+{
+  "name": "Rašysena → tekstas",
+  "short_name": "Rašysena",
+  "description": "Nufotografuok ranka rašytą lapą — klasės modelis pavers jį tekstu.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#160B2E",
+  "theme_color": "#160B2E",
+  "lang": "lt",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

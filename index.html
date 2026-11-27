@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#160B2E">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Rašysena → tekstas</title>
+<style>
+:root{--bg:#160B2E;--ink:#fff;--dim:#C7C7CC;--faint:#A1A1A6;--line:rgba(255,255,255,.16);--glass:rgba(255,255,255,.06);--lime:#AAFF00;--teal:#00D5C8;--pink:#FF5EBB;--violet:#8B7DFF}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{min-height:100vh;background:radial-gradient(900px 500px at 10% -10%,#3a1f8a 0,transparent 60%),radial-gradient(700px 500px at 110% 20%,#0b4a52 0,transparent 55%),var(--bg);color:var(--ink);font:16px/1.45 -apple-system,"Segoe UI",Roboto,system-ui,sans-serif;padding:max(14px,env(safe-area-inset-top)) 14px 40px}
+.wrap{max-width:720px;margin:0 auto;display:grid;gap:12px}
+h1{font-size:24px;margin:4px 0 0;letter-spacing:-.02em}
+h1 span{background:linear-gradient(90deg,var(--violet),var(--teal),var(--lime));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--faint);font-size:13px;margin:0}
+.card{background:var(--glass);border:1px solid var(--line);border-radius:18px;padding:14px;display:grid;gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button,.btn{font:inherit;font-weight:650;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:14px;padding:13px 16px;cursor:pointer;flex:1;min-width:140px;text-align:center}
+button.pri,.btn.pri{background:var(--lime);color:#160B2E;border-color:var(--lime)}
+button.sm{flex:0 0 auto;min-width:0;padding:9px 13px;font-size:14px;font-weight:600}
+button.on{background:var(--teal);color:#160B2E;border-color:var(--teal)}
+button:disabled{opacity:.45}
+input[type=file]{display:none}
+select{font:inherit;font-weight:600;color:var(--ink);background:#0b0818;border:1px solid var(--line);border-radius:14px;padding:12px 14px;width:100%}
+canvas{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);background:#0b0818;display:none}
+textarea{width:100%;min-height:210px;border-radius:12px;border:1px solid var(--line);background:#0b0818;color:#fff;font:600 17px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:12px;resize:vertical}
+.k{font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:700}
+.st{font-size:14px;color:var(--dim)}
+.st b{color:var(--lime)}
+.st.bad b{color:var(--pink)}
+small{color:var(--faint)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Rašysena → <span>tekstas</span></h1>
+  <p class="sub">Nuotrauka niekur nesiunčiama — modeliai skaičiuoja šiame įrenginyje.</p>
+
+  <div class="card">
+    <div class="row">
+      <label class="btn pri" for="cam">Fotografuoti lapą</label>
+      <label class="btn" for="pick">Pasirinkti nuotrauką</label>
+    </div>
+    <input type="file" id="cam" accept="image/*" capture="environment">
+    <input type="file" id="pick" accept="image/*">
+    <div class="row" style="align-items:center">
+      <span class="k">Ko tikėtis</span>
+      <button class="sm on" id="mUp" type="button">DIDŽIOSIOS + skaičiai</button>
+      <button class="sm" id="mAll" type="button">Visi simboliai</button>
+    </div>
+    <div class="st" id="status">Kraunu modelį…</div>
+  </div>
+
+  <div class="card" id="resCard" style="display:none">
+    <span class="k">Ką programėlė mato</span>
+    <canvas id="view"></canvas>
+    <span class="k">Tekstas — pataisyk ranka, jei reikia</span>
+    <textarea id="out" spellcheck="false"></textarea>
+    <div class="row">
+      <button type="button" id="copy">Kopijuoti</button>
+      <button type="button" id="share">Bendrinti</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <span class="k">Modelis</span>
+    <div class="st" id="mInfo">—</div>
+    <select id="mSel" style="display:none"></select>
+    <div class="row">
+      <label class="btn" for="mfile">Įkelti modelius (.json)</label>
+      <button type="button" id="mReset">Klasės modeliai</button>
+    </div>
+    <input type="file" id="mfile" accept=".json,application/json" multiple>
+    <button type="button" id="mSave" style="display:none">Atsisiųsti ansamblis.json</button>
+    <div class="st" id="mRep"></div>
+    <small>Pažymėk kelis failus iš karto — programėlė patikrins, ar jie suderinami, ir sujungs.</small>
+    <small>Android: naršyklės meniu ⋮ → „Įdiegti programą“. iPhone: „Safari“ → „Bendrinti“ → „Pridėti prie pradžios ekrano“.</small>
+  </div>
+</div>
+
+<script>
+/*CORE-START*/
+var RASYS = (function () {
+  'use strict';
+  // ---------- 1. paruošimas 28x28: pažodinis rasys.py prep() atitikmuo ----------
+  function pyRound(x) { var f = Math.floor(x), d = x - f; if (d > 0.5) return f + 1; if (d < 0.5) return f; return f % 2 === 0 ? f : f + 1; }
+  function prep(mask, w, h) {            // mask: Uint8Array w*h (1 = rašalas)
+    var x0 = w, y0 = h, x1 = -1, y1 = -1, n = 0, x, y;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) if (mask[y * w + x]) { n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (n < 6) return null;
+    var cw = x1 - x0 + 1, ch = y1 - y0 + 1, r = Math.max(1, pyRound(Math.max(ch, cw) / 30));
+    var W = cw + 2 * r, H = ch + 2 * r, p = new Uint8Array(W * H), t = new Uint8Array(W * H), d = new Uint8Array(W * H), k, v;
+    for (y = 0; y < ch; y++) for (x = 0; x < cw; x++) p[(y + r) * W + x + r] = mask[(y + y0) * w + x + x0];
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) { v = 0; for (k = Math.max(0, x - r); k <= Math.min(W - 1, x + r) && !v; k++) v = p[y * W + k]; t[y * W + x] = v; }
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) { v = 0; for (k = Math.max(0, y - r); k <= Math.min(H - 1, y + r) && !v; k++) v = t[k * W + x]; d[y * W + x] = v; }
+    var L = Math.max(H, W), sh = Math.max(1, pyRound(H * 20 / L)), sw = Math.max(1, pyRound(W * 20 / L));
+    var out = new Float32Array(784), oy = (28 - sh) >> 1, ox = (28 - sw) >> 1, ty, tx, a0, a1, b0, b1, s, yy, xx;
+    for (ty = 0; ty < sh; ty++) {
+      a0 = Math.floor(ty * H / sh); a1 = Math.max(a0 + 1, Math.floor((ty + 1) * H / sh));
+      for (tx = 0; tx < sw; tx++) {
+        b0 = Math.floor(tx * W / sw); b1 = Math.max(b0 + 1, Math.floor((tx + 1) * W / sw)); s = 0;
+        for (yy = a0; yy < a1; yy++) for (xx = b0; xx < b1; xx++) s += d[yy * W + xx];
+        out[(oy + ty) * 28 + ox + tx] = s / ((a1 - a0) * (b1 - b0));
+      }
+    }
+    return out;
+  }
+
+  // ---------- 2. tinklas: daugyba, sudėtis, relu, softmax ----------
+  function b64(sx) { var bin = atob(sx), a = new Int8Array(bin.length), i; for (i = 0; i < bin.length; i++) a[i] = (bin.charCodeAt(i) << 24) >> 24; return a; }
+  function loadOne(j, n) {                 // vienas tinklas: svoriai kaip sąrašai arba suspausti (W8 = int8 base64, s = mastelis)
+    var Ls = j.layers.map(function (l) {
+      var nin, nout, W, i, o;
+      if (l.W8) { nin = l.nin; nout = l.nout; var q = b64(l.W8); W = new Float32Array(nin * nout); for (i = 0; i < W.length; i++) W[i] = q[i] * l.s; }
+      else { nin = l.W.length; nout = l.W[0].length; W = new Float32Array(nin * nout); for (i = 0; i < nin; i++) for (o = 0; o < nout; o++) W[i * nout + o] = l.W[i][o]; }
+      return { W: W, b: Float32Array.from(l.b), nin: nin, nout: nout, act: l.act };
+    });
+    if (Ls[0].nin !== 784) throw new Error('pirmas sluoksnis turi turėti 784 įėjimus');
+    if (Ls[Ls.length - 1].nout !== n) throw new Error('išėjimų skaičius nesutampa su simbolių skaičiumi');
+    return { name: j.name || '', layers: Ls };
+  }
+  function loadModel(j, only) {            // j: vienas modelis {classes, layers} arba ansamblis {classes, models:[{name, layers}]}
+    if (!j || !j.classes || !(j.layers || j.models)) throw new Error('faile nėra „classes“ ir „layers“');
+    var list = j.models ? j.models : [j];
+    if (only) { list = list.filter(function (m) { return m.name === only; }); if (!list.length) throw new Error('Tokio modelio sąraše nėra: ' + only); }
+    if (!list.length) throw new Error('Faile nėra nė vieno modelio.');
+    return { classes: j.classes, members: list.map(function (m) { return loadOne(m, j.classes.length); }), names: (j.models || []).map(function (m) { return m.name; }) };
+  }
+  function forward1(m, x) {
+    var a = x, li, l, o, i, z, v, mx, s;
+    for (li = 0; li < m.layers.length; li++) {
+      l = m.layers[li]; z = new Float32Array(l.b);
+      for (i = 0; i < l.nin; i++) { v = a[i]; if (v !== 0) { var off = i * l.nout; for (o = 0; o < l.nout; o++) z[o] += v * l.W[off + o]; } }
+      if (l.act === 'relu') { for (o = 0; o < l.nout; o++) if (z[o] < 0) z[o] = 0; }
+      else if (l.act === 'softmax') { mx = -1e30; for (o = 0; o < l.nout; o++) if (z[o] > mx) mx = z[o]; s = 0; for (o = 0; o < l.nout; o++) { z[o] = Math.exp(z[o] - mx); s += z[o]; } for (o = 0; o < l.nout; o++) z[o] /= s; }
+      a = z;
+    }
+    return a;
+  }
+  function forward(model, x) {             // ansamblis: visų narių tikimybių vidurkis = balsavimas
+    var n = model.members.length, acc = forward1(model.members[0], x), k, o, p;
+    if (n === 1) return acc;
+    for (k = 1; k < n; k++) { p = forward1(model.members[k], x); for (o = 0; o < acc.length; o++) acc[o] += p[o]; }
+    for (o = 0; o < acc.length; o++) acc[o] /= n;
+    return acc;
+  }
+
+  // ---------- 3. simbolių grupės ----------
+  var DIG = '0123456789', UP = 'AĄBCČDEĘĖFGHIĮYJKLMNOPRSŠTUŲŪVZŽQWX', LOW = UP.toLowerCase();
+  var MATHONLY = '+−×÷=<>≤≥≠≈±√%/[]{π', PUNCT = '.,:;!?()';
+  var SIMCASE = 'cčosšvwxzžuųūk';
+  function inSet(set, c) { return set.indexOf(c) >= 0; }
+
+  // ---------- 4. nuotrauka -> tekstas ----------
+  function read(gray, W, H, model, opts) {
+    opts = opts || {};
+    var upOnly = opts.mode !== 'all', N = W * H, x, y, i;
+    // 4.1 rašalas: tamsiau už vietinį foną (integralinis vaizdas)
+    var I = new Float64Array((W + 1) * (H + 1));
+    for (y = 0; y < H; y++) { var rs = 0; for (x = 0; x < W; x++) { rs += gray[y * W + x]; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + rs; } }
+    var win = Math.max(15, Math.round(Math.min(W, H) / 24)), ink = new Uint8Array(N);
+    for (y = 0; y < H; y++) {
+      var ya = Math.max(0, y - win), yb = Math.min(H, y + win + 1);
+      for (x = 0; x < W; x++) {
+        var xa = Math.max(0, x - win), xb = Math.min(W, x + win + 1);
+        var mean = (I[yb * (W + 1) + xb] - I[ya * (W + 1) + xb] - I[yb * (W + 1) + xa] + I[ya * (W + 1) + xa]) / ((yb - ya) * (xb - xa));
+        var g = gray[y * W + x];
+        if (g < mean * 0.80 && mean - g > 18) ink[y * W + x] = 1;
+      }
+    }
+    // 4.2 dėmės (susijungę taškai)
+    var lab = new Int32Array(N), comps = [], stack = new Int32Array(N), sp, id = 0;
+    for (i = 0; i < N; i++) {
+      if (!ink[i] || lab[i]) continue;
+      id++; sp = 0; stack[sp++] = i; lab[i] = id;
+      var c = { id: id, x0: W, y0: H, x1: 0, y1: 0, a: 0 };
+      while (sp) {
+        var q = stack[--sp], qx = q % W, qy = (q - qx) / W; c.a++;
+        if (qx < c.x0) c.x0 = qx; if (qx > c.x1) c.x1 = qx; if (qy < c.y0) c.y0 = qy; if (qy > c.y1) c.y1 = qy;
+        for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+          var nx = qx + dx, ny = qy + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          var ni = ny * W + nx; if (ink[ni] && !lab[ni]) { lab[ni] = id; stack[sp++] = ni; }
+        }
+      }
+      c.w = c.x1 - c.x0 + 1; c.h = c.y1 - c.y0 + 1; c.cx = (c.x0 + c.x1) / 2; c.cy = (c.y0 + c.y1) / 2;
+      comps.push(c);
+    }
+    var minA = Math.max(6, Math.round(N * 0.000004));
+    comps = comps.filter(function (c) { return c.a >= minA && c.w < 0.45 * W && c.h < 0.25 * H && c.x0 > 1 && c.y0 > 1 && c.x1 < W - 2 && c.y1 < H - 2; });
+    if (comps.length < 1) return { text: '', glyphs: [], hm: 0 };
+    // 4.3 tipinis simbolio aukštis
+    var hs = comps.filter(function (c) { return c.h >= 8; }).map(function (c) { return c.h; }).sort(function (a, b) { return a - b; });
+    if (!hs.length) return { text: '', glyphs: [], hm: 0 };
+    var Hm = hs[Math.floor(hs.length * 0.7)];
+    comps = comps.filter(function (c) { return c.h < 3.2 * Hm && c.w < 6 * Hm; });
+    var big = comps.filter(function (c) { return c.h >= 0.55 * Hm; }), small = comps.filter(function (c) { return c.h < 0.55 * Hm; });
+    // 4.4 eilutės: didelės dėmės jungiamos su artimiausia kaimyne dešinėje
+    var par = big.map(function (_, k) { return k; });
+    function find(a) { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; }
+    big.sort(function (a, b) { return a.x0 - b.x0; });
+    for (i = 0; i < big.length; i++) {
+      var A = big[i], best = -1, bg = 1e9;
+      for (var j2 = 0; j2 < big.length; j2++) {
+        if (j2 === i) continue; var B = big[j2];
+        if (B.cx <= A.cx) continue;
+        var gap = B.x0 - A.x1; if (gap > 7 * Hm) continue;
+        if (Math.abs(B.cy - A.cy) > 0.55 * Hm) continue;
+        if (gap < bg) { bg = gap; best = j2; }
+      }
+      if (best >= 0) par[find(i)] = find(best);
+    }
+    var lineMap = {}, lines = [];
+    big.forEach(function (c, k) { var r = find(k); if (!(r in lineMap)) { lineMap[r] = lines.length; lines.push([]); } c.line = lineMap[r]; lines[c.line].push(c); });
+    // 4.5 mažos dėmės (taškai, paukščiukai, „=“, „−“) -> artimiausia eilutė
+    small.forEach(function (s) {
+      var bestD = 1e9, bl = -1;
+      for (var k = 0; k < big.length; k++) {
+        var b = big[k];
+        if (s.cy < b.y0 - 0.75 * Hm || s.cy > b.y1 + 0.45 * Hm) continue;
+        var dxx = Math.max(0, b.x0 - s.x1, s.x0 - b.x1); if (dxx > 3 * Hm) continue;
+        if (dxx < bestD) { bestD = dxx; bl = b.line; }
+      }
+      if (bl >= 0) { s.small = true; lines[bl].push(s); }
+    });
+    lines = lines.filter(function (l) { return l.length; });
+    lines.sort(function (a, b) { return med(a.filter(nb).map(cyOf)) - med(b.filter(nb).map(cyOf)); });
+    function nb(c) { return !c.small; } function cyOf(c) { return c.cy; }
+    function med(a) { a = a.slice().sort(function (p, q) { return p - q; }); return a.length ? a[a.length >> 1] : 0; }
+
+    var glyphs = [], textLines = [];
+    lines.forEach(function (line) {
+      line.sort(function (a, b) { return a.x0 - b.x0; });
+      var Hl = med(line.filter(nb).map(function (c) { return c.h; })) || Hm;
+      // 4.6 dėmės -> simboliai (taškai ir diakritikai prijungiami prie raidės)
+      var gs = [];
+      line.forEach(function (c) {
+        var merged = false;
+        for (var k = gs.length - 1; k >= Math.max(0, gs.length - 3) && !merged; k--) {
+          var g = gs[k], ov = Math.min(g.x1, c.x1) - Math.max(g.x0, c.x0);
+          var cs = c.h < 0.55 * Hl, gsm = (g.y1 - g.y0 + 1) < 0.55 * Hl;
+          if (ov >= 0.4 * Math.min(g.x1 - g.x0 + 1, c.w) && (cs || gsm)) {
+            g.x0 = Math.min(g.x0, c.x0); g.y0 = Math.min(g.y0, c.y0); g.x1 = Math.max(g.x1, c.x1); g.y1 = Math.max(g.y1, c.y1); g.ids.push(c.id); g.n++;
+            if (c.h > g.mainH) { g.mainH = c.h; g.my0 = c.y0; g.my1 = c.y1; }
+            merged = true;
+          }
+        }
+        if (!merged) gs.push({ x0: c.x0, y0: c.y0, x1: c.x1, y1: c.y1, ids: [c.id], n: 1, mainH: c.h, my0: c.y0, my1: c.y1 });
+      });
+      gs.sort(function (a, b) { return a.x0 - b.x0; });
+      // 4.7 kiekvienas simbolis: taisyklė mažiems ženklams arba tinklas
+      gs.forEach(function (g, gi) {
+        var gw = g.x1 - g.x0 + 1, gh = g.y1 - g.y0 + 1, k;
+        g.w = gw; g.h = gh;
+        var ref = null, rd = 1e9;                       // artimiausia „tikra“ raidė — pagal ją matuojam aukštį
+        gs.forEach(function (o) { if (o === g || o.mainH < 0.55 * Hl) return; var d = Math.abs((o.x0 + o.x1) / 2 - (g.x0 + g.x1) / 2); if (d < rd) { rd = d; ref = o; } });
+        var top = ref ? ref.my0 : g.y0, bot = ref ? ref.my1 : g.y1, cy = (g.y0 + g.y1) / 2, rel = (cy - top) / Math.max(1, bot - top);
+        if (gh < 0.42 * Hl && gw < 0.42 * Hl && g.n === 1) {
+          if (rel < 0.45) { g.ch = ''; g.rule = true; }                                   // kabutė ar dėmelė viršuje — praleidžiam
+          else { g.ch = (gh > 1.3 * gw && g.y1 > bot + 0.08 * Hl) ? ',' : '.'; g.rule = true; }
+        } else if (g.n === 1 && gh < 0.3 * Hl && gw > 1.8 * gh) { g.ch = '−'; g.rule = true; }
+        if (!g.rule) {
+          var mw = gw, mh = gh, m = new Uint8Array(mw * mh), xx, yy, l;
+          for (yy = 0; yy < mh; yy++) for (xx = 0; xx < mw; xx++) { l = lab[(yy + g.y0) * W + xx + g.x0]; if (l && g.ids.indexOf(l) >= 0) m[yy * mw + xx] = 1; }
+          var v = prep(m, mw, mh); g.v = v; g.p = v ? forward(model, v) : null;
+          if (!g.p) { g.ch = ''; g.rule = true; }
+        }
+      });
+      gs = gs.filter(function (g) { return !(g.rule && g.ch === ''); });
+      // 4.8 žodžiai pagal tarpus
+      var words = [], cur = [];
+      gs.forEach(function (g, k) { if (k && g.x0 - gs[k - 1].x1 > 0.6 * Hl) { words.push(cur); cur = []; } cur.push(g); });
+      if (cur.length) words.push(cur);
+      // 4.9 žodžio taisyklės: skaičių žodis ar raidžių žodis?
+      function best(p, allow) { var bi = -1, bv = -1; for (var k = 0; k < p.length; k++) { if (!allow(model.classes[k])) continue; if (p[k] > bv) { bv = p[k]; bi = k; } } return [bi, bv]; }
+      function isLetter(c) { return inSet(UP, c) || (!upOnly && inSet(LOW, c)); }
+      function isNum(c) { return inSet(DIG, c) || inSet(MATHONLY, c); }
+      function isP(c) { return inSet(PUNCT, c); }
+      var kinds = words.map(function (w) {
+        var sn = 0, sl = 0; w.forEach(function (g) { if (g.rule) { if (g.ch === '−') sn += 0.5; return; } sn += best(g.p, isNum)[1]; sl += best(g.p, isLetter)[1]; });
+        return { num: sn > sl, d: Math.abs(sn - sl), len: w.length };
+      });
+      kinds.forEach(function (k, wi) {                    // pavienis ženklas tarp skaičių — irgi skaičių pasaulis („×“, ne „X“)
+        if (k.len !== 1) return; var a = kinds[wi - 1], b = kinds[wi + 1];
+        var nn = (a && a.len > 1 ? (a.num ? 1 : -1) : 0) + (b && b.len > 1 ? (b.num ? 1 : -1) : 0);
+        if (!nn) nn = (a ? (a.num ? 1 : -1) : 0) + (b ? (b.num ? 1 : -1) : 0);
+        if (nn > 0) k.num = true; else if (nn < 0 && k.d < 0.6) k.num = false;
+      });
+      var txt = words.map(function (w, wi) {
+        var num = kinds[wi].num;
+        return w.map(function (g) {
+          if (!g.rule) {
+            var b = best(g.p, function (c) { return isP(c) || (num ? isNum(c) : isLetter(c)); });
+            var ch = b[0] >= 0 ? model.classes[b[0]] : '?';
+            if (!upOnly && !num && inSet(SIMCASE, ch.toLowerCase())) ch = (g.mainH < 0.78 * Hl) ? ch.toLowerCase() : ch.toUpperCase();
+            g.ch = ch; g.conf = b[1];
+          }
+          g.num = num; glyphs.push(g); return g.ch;
+        }).join('');
+      }).join(' ');
+      textLines.push(txt);
+    });
+    return { text: textLines.join('\n'), glyphs: glyphs, hm: Hm };
+  }
+  function exportJSON(model) {           // sujungtas ansamblis -> vienas failas (svoriai po 1 baitą)
+    function q(l) { var mx = 0, i; for (i = 0; i < l.W.length; i++) if (Math.abs(l.W[i]) > mx) mx = Math.abs(l.W[i]); var s = mx / 127 || 1, bin = '', v;
+      for (i = 0; i < l.W.length; i++) { v = Math.round(l.W[i] / s); if (v > 127) v = 127; if (v < -127) v = -127; bin += String.fromCharCode(v & 255); }
+      return { W8: btoa(bin), s: s, nin: l.nin, nout: l.nout, b: Array.from(l.b), act: l.act }; }
+    return JSON.stringify({ classes: model.classes, models: model.members.map(function (m) { return { name: m.name, layers: m.layers.map(q) }; }) });
+  }
+  function combine(files, refClasses) {  // files: [{file, json}] -> {json, ok:[vardai], bad:[{file, why}]}
+    var out = { classes: refClasses || null, models: [] }, ok = [], bad = [];
+    files.forEach(function (f) {
+      var j = f.json, list;
+      try {
+        if (!j || !j.classes || !(j.layers || j.models)) throw new Error('tai ne modelio failas');
+        if (!out.classes) out.classes = j.classes;
+        if (j.classes.length !== out.classes.length || j.classes.join('\u0001') !== out.classes.join('\u0001')) throw new Error('kitas simbolių sąrašas');
+        list = j.models ? j.models : [{ name: j.name || f.file.replace(/\.json$/i, ''), layers: j.layers }];
+        list.forEach(function (m) {
+          loadOne(m, out.classes.length);                      // patikra: 784 įėjimai, išėjimų tiek, kiek simbolių
+          var n = String(m.name || 'modelis').slice(0, 20); while (out.models.some(function (x) { return x.name === n; })) n += '2';
+          out.models.push({ name: n, layers: m.layers }); ok.push(n);
+        });
+      } catch (e) { bad.push({ file: f.file, why: e.message }); }
+    });
+    return { json: out, ok: ok, bad: bad };
+  }
+  return { prep: prep, loadModel: loadModel, forward: forward, read: read, combine: combine, exportJSON: exportJSON };
+})();
+if (typeof module !== 'undefined') module.exports = RASYS;
+/*CORE-END*/
+</script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var model = null, own = false, mode = 'up', lastImg = null, KEY = 'rasysena-model';
+  function status(html, bad) { $('status').innerHTML = html; $('status').className = 'st' + (bad ? ' bad' : ''); }
+  function lt(n, a, b, c) { var d = n % 10, h = n % 100; return n + ' ' + (d === 1 && h !== 11 ? a : (d >= 2 && d <= 9 && (h < 12 || h > 19) ? b : c)); }   // 1 modelis, 3 modeliai, 14 modelių
+  var klase = null, src = null;                      // klase — failas iš serverio; src — šiuo metu naudojamas (klasės arba įkeltas)
+  function count(m) { var n = 0; m.members.forEach(function (q) { q.layers.forEach(function (l) { n += l.W.length + l.b.length; }); }); return n; }
+  function setModel(j, isOwn, only) {
+    model = RASYS.loadModel(j, only); own = isOwn; src = j;
+    var k = model.members.length, t, nm = model.members[0].name;
+    if (k > 1) t = '<b>' + (isOwn ? 'Tavo ansamblis: ' : 'Visa klasė: ') + lt(k, 'modelis', 'modeliai', 'modelių') + '</b>';
+    else if (isOwn && !only) t = '<b>Tavo modelis' + (nm ? ' „' + nm + '“' : '') + '</b>';
+    else t = '<b>' + (only ? 'Modelis „' + only + '“' : 'Klasės modelis') + '</b>';
+    $('mInfo').innerHTML = t + ' · ' + lt(model.classes.length, 'simbolis', 'simboliai', 'simbolių') + ' · ' + lt(count(model), 'svoris', 'svoriai', 'svorių').replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+    $('mSave').style.display = (isOwn && (j.models || []).length > 1 && !only) ? '' : 'none';
+    status('<b>Paruošta.</b> Fotografuok lapą iš viršaus, gerai apšviestą, per visą kadrą.');
+  }
+  function fillSel(sel) {
+    var s = $('mSel'), names = src && src.models ? src.models.map(function (m) { return m.name; }) : [];
+    s.innerHTML = ''; if (names.length < 2) { s.style.display = 'none'; return; }
+    var o = document.createElement('option'); o.value = ''; o.textContent = 'Visi kartu (' + lt(names.length, 'modelis', 'modeliai', 'modelių') + ')'; s.appendChild(o);
+    names.forEach(function (n) { var q = document.createElement('option'); q.value = n; q.textContent = n; s.appendChild(q); });
+    s.value = sel || ''; s.style.display = '';
+  }
+  function getJSON(u) { return fetch(u, { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
+  function loadDefault() {
+    var only = (new URLSearchParams(location.search)).get('m') || '';
+    return getJSON('ansamblis.json').catch(function () { return getJSON('model.json'); })
+      .then(function (j) { klase = j; if (only && !(j.models || []).some(function (m) { return m.name === only; })) only = ''; setModel(j, false, only); fillSel(only); $('mRep').textContent = ''; })
+      .catch(function () { status('<b>Nerandu klasės modelių.</b> Įkelk modelius mygtuku „Įkelti modelius“.', true); $('mInfo').textContent = 'Modelio nėra'; });
+  }
+  $('mSel').addEventListener('change', function () {
+    var v = this.value, wasOwn = own; setModel(src, wasOwn, v);
+    if (!wasOwn) history.replaceState(null, '', v ? '?m=' + encodeURIComponent(v) : location.pathname);
+    if (lastImg) run(lastImg);
+  });
+  function start() {
+    var saved = null, viaLink = (new URLSearchParams(location.search)).get('m'); try { saved = localStorage.getItem(KEY); } catch (e) {}
+    if (saved && !viaLink) { try { setModel(JSON.parse(saved), true); fillSel(''); getJSON('ansamblis.json').then(function (j) { klase = j; }).catch(function () {}); return; } catch (e) { try { localStorage.removeItem(KEY); } catch (e2) {} } }
+    loadDefault();
+  }
+  function readFile(f) { return new Promise(function (res) { var r = new FileReader(); r.onload = function () { var j = null; try { j = JSON.parse(r.result); } catch (e) {} res({ file: f.name, json: j }); }; r.onerror = function () { res({ file: f.name, json: null }); }; r.readAsText(f); }); }
+  $('mfile').addEventListener('change', function () {
+    var fs = Array.prototype.slice.call(this.files); this.value = ''; if (!fs.length) return;
+    status('Skaitau failus…');
+    Promise.all(fs.map(readFile)).then(function (items) {
+      var c = RASYS.combine(items, klase ? klase.classes : null), rep = '';
+      if (c.bad.length) rep = '<b style="color:var(--pink)">Praleista ' + c.bad.length + ':</b> ' + c.bad.map(function (b) { return b.file + ' — ' + b.why; }).join('; ') + '. ';
+      if (!c.ok.length) { $('mRep').innerHTML = rep; status('<b>Nė vienas failas netiko.</b>', true); return; }
+      var j = c.ok.length === 1 ? { name: c.json.models[0].name, classes: c.json.classes, layers: c.json.models[0].layers } : c.json;
+      setModel(j, true); fillSel('');
+      $('mRep').innerHTML = rep + '<b>Sujungta ' + c.ok.length + ':</b> ' + c.ok.join(', ');
+      try { localStorage.setItem(KEY, c.ok.length === 1 ? JSON.stringify(j) : RASYS.exportJSON(model)); } catch (e) {}
+      if (lastImg) run(lastImg);
+    });
+  });
+  $('mSave').addEventListener('click', function () {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([RASYS.exportJSON(model)], { type: 'application/json' })); a.download = 'ansamblis.json';
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  });
+  $('mReset').addEventListener('click', function () { try { localStorage.removeItem(KEY); } catch (e) {} history.replaceState(null, '', location.pathname); loadDefault().then(function () { if (lastImg && model) run(lastImg); }); });
+  function setMode(m) { mode = m; $('mUp').classList.toggle('on', m === 'up'); $('mAll').classList.toggle('on', m === 'all'); if (lastImg && model) run(lastImg); }
+  $('mUp').addEventListener('click', function () { setMode('up'); });
+  $('mAll').addEventListener('click', function () { setMode('all'); });
+
+  function onFile(inp) {
+    var f = inp.files[0]; inp.value = ''; if (!f) return;
+    if (!model) { status('<b>Pirma įkelk modelį.</b>', true); return; }
+    var url = URL.createObjectURL(f), img = new Image();
+    img.onload = function () { URL.revokeObjectURL(url); lastImg = img; run(img); };
+    img.onerror = function () { status('<b>Nepavyko atidaryti nuotraukos.</b>', true); };
+    img.src = url;
+  }
+  $('cam').addEventListener('change', function () { onFile(this); });
+  $('pick').addEventListener('change', function () { onFile(this); });
+
+  function run(img) {
+    status('Skaitau…');
+    setTimeout(function () {
+      var t0 = performance.now(), s = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight));
+      var W = Math.round(img.naturalWidth * s), H = Math.round(img.naturalHeight * s), cv = $('view'), c = cv.getContext('2d', { willReadFrequently: true });
+      cv.width = W; cv.height = H; c.drawImage(img, 0, 0, W, H);
+      var d = c.getImageData(0, 0, W, H).data, g = new Float32Array(W * H);
+      for (var i = 0; i < W * H; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+      var res = RASYS.read(g, W, H, model, { mode: mode });
+      c.lineWidth = Math.max(2, W / 600);
+      res.glyphs.forEach(function (q) { c.strokeStyle = q.rule ? '#FF5EBB' : (q.num ? '#00D5C8' : '#AAFF00'); c.strokeRect(q.x0 - 2, q.y0 - 2, q.x1 - q.x0 + 5, q.y1 - q.y0 + 5); });
+      cv.style.display = 'block'; $('resCard').style.display = 'grid'; $('out').value = res.text;
+      var n = res.glyphs.length;
+      if (!n) status('<b>Nerandu teksto.</b> Fotografuok iš arčiau ir šviesesnėje vietoje, lapas turi užimti visą kadrą.', true);
+      else status('<b>' + lt(n, 'simbolis', 'simboliai', 'simbolių') + '</b> per ' + ((performance.now() - t0) / 1000).toFixed(1).replace('.', ',') + ' s. Žalia — raidė, žydra — skaičius ar ženklas, rožinė — taškas, kablelis, minusas.');
+    }, 30);
+  }
+  $('copy').addEventListener('click', function () {
+    var t = $('out').value, b = this;
+    function ok() { b.textContent = 'Nukopijuota'; setTimeout(function () { b.textContent = 'Kopijuoti'; }, 1500); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, function () { $('out').select(); document.execCommand('copy'); ok(); });
+    else { $('out').select(); document.execCommand('copy'); ok(); }
+  });
+  $('share').addEventListener('click', function () {
+    var t = $('out').value;
+    if (navigator.share) navigator.share({ text: t }).catch(function () {}); else $('copy').click();
+  });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
+  start();
+})();
+</script>
+</body>
+</html>
